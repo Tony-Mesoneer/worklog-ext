@@ -22,6 +22,7 @@ import type {
   EventsResolveResult, CeremoniesListResult,
 } from './messages'
 import { ext } from '@/platform/ext'
+import { noteRecentWrite, recentWriteKeys } from './recent-writes'
 
 async function makeClient(config: Config): Promise<JiraClient> {
   if (!config.jiraBaseUrl) throw new Error('Chưa cấu hình Jira URL — mở Options')
@@ -59,7 +60,25 @@ async function fetchWorklogs(
   from: string,
   to: string,
 ): Promise<{ worklogs: Worklog[]; meta: IssueMetaMap }> {
-  const issues = await api.searchIssuesWithWorklogs(c, { accountIds, from, to })
+  const found = await api.searchIssuesWithWorklogs(c, { accountIds, from, to })
+  // Bù issue VỪA GHI mà search chưa kịp trả (search/jql nhất quán sau một lúc
+  // — xem sw/recent-writes). So bằng key CHUẨN Jira trả về, không bằng chuỗi
+  // người dùng gõ: lệch hoa/thường mà không chuẩn hoá là ra worklog đôi.
+  const seen = new Set(found.map((i) => i.key.toUpperCase()))
+  const missing = recentWriteKeys().filter((k) => !seen.has(k))
+  const fetched = await Promise.all(
+    // Issue đã bị xoá hay mất quyền đọc thì bỏ qua: đây là phần BÙ, không được
+    // làm hỏng cả lần tải.
+    missing.map((k) => api.getIssueMeta(c, k).catch(() => null)),
+  )
+  const issues = [...found]
+  for (const m of fetched) {
+    // Kiểm lại theo key chuẩn: issue đổi project trả key mới, có thể trùng một
+    // issue search đã trả.
+    if (m === null || seen.has(m.key.toUpperCase())) continue
+    seen.add(m.key.toUpperCase())
+    issues.push(m)
+  }
   const perIssue = await Promise.all(
     issues.map((i) => api.getIssueWorklogs(c, i.key, i.summary)),
   )
@@ -239,6 +258,7 @@ export async function handle(msg: Message): Promise<unknown> {
         }
       }
 
+      noteRecentWrite(msg.issueKey)
       return { ids: created.map((w) => w.id) } satisfies WorklogAddResult
     }
 

@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   findStoryPointsFieldId, searchIssuesWithWorklogs, searchMyIssues, searchRecentIssues,
-  getIssueWorklogs,
+  getIssueWorklogs, getIssueMeta,
   addWorklog, getSprintIssues, getActiveSprint, getActiveSprints,
   searchSprintSubtasks, filterKeysInSprint, pickIssues,
 } from '@/jira/endpoints'
@@ -587,5 +587,29 @@ describe('pickIssues', () => {
   it('JQL lỗi (key không tồn tại → 400) thì vẫn trả kết quả picker', async () => {
     const { client } = fakeClient({ 'GET /rest/api/3/issue/picker': pickerRes(['CAG-1']) })
     expect((await pickIssues(client, 'CAG-404')).map((i) => i.key)).toEqual(['CAG-1'])
+  })
+})
+
+describe('getIssueMeta', () => {
+  it('đọc thẳng một issue, lấy đúng các field meta và trả key CHUẨN của Jira', async () => {
+    const { client, calls } = fakeClient({
+      'GET /rest/api/3/issue/cag-7': {
+        key: 'CAG-7',
+        fields: {
+          summary: 'Fix login',
+          status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } },
+          issuetype: { name: 'Bug', subtask: false },
+          project: { key: 'CAG' },
+        },
+      },
+    })
+    const m = await getIssueMeta(client, 'cag-7')
+    expect(m).toMatchObject({
+      key: 'CAG-7', summary: 'Fix login', statusName: 'In Progress',
+      issueTypeName: 'Bug', projectKey: 'CAG', parentKey: null,
+    })
+    expect(calls[0]!.path).toBe(
+      '/rest/api/3/issue/cag-7?fields=summary,parent,status,issuetype,project',
+    )
   })
 })
