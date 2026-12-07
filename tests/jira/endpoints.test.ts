@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
   findStoryPointsFieldId, searchIssuesWithWorklogs, searchMyIssues, searchRecentIssues,
-  getIssueWorklogs,
+  getIssueWorklogs, getIssueMeta,
   addWorklog, getSprintIssues, getActiveSprint, getActiveSprints,
   searchSprintSubtasks, filterKeysInSprint, pickIssues,
 } from '@/jira/endpoints'
@@ -325,7 +325,7 @@ describe('getActiveSprint', () => {
 describe('getSprintIssues', () => {
   it('đọc story points từ custom field được truyền vào', async () => {
     const { client } = fakeClient({
-      'GET /rest/agile/1.0/sprint/42/issue': {
+      'POST /rest/api/3/search/jql': {
         issues: [{
           key: 'CAG-1',
           fields: {
@@ -347,7 +347,7 @@ describe('getSprintIssues', () => {
 
   it('trả kèm map metadata: parent + statusCategory của sub-task', async () => {
     const { client, calls } = fakeClient({
-      'GET /rest/agile/1.0/sprint/42/issue': {
+      'POST /rest/api/3/search/jql': {
         issues: [
           {
             key: 'CAG-3065',
@@ -370,12 +370,45 @@ describe('getSprintIssues', () => {
     })
     // SprintIssue KHÔNG đổi hình dạng — buildPointsTable ăn nó nguyên vẹn.
     expect(out.issues[0]!.timeSpentSeconds).toBe(900)
-    expect(calls[0]!.path).toContain('fields=summary,parent,status,issuetype,project,assignee,timespent')
+    expect((calls[0]!.body as { fields: string[] }).fields).toEqual(
+      ['summary', 'parent', 'status', 'issuetype', 'project', 'assignee', 'timespent'],
+    )
+  })
+
+  it('gọi Jira v3 search/jql theo sprint id, giữ thứ tự Rank như board', async () => {
+    const { client, calls } = fakeClient({ 'POST /rest/api/3/search/jql': { issues: [] } })
+    await getSprintIssues(client, 42, 'customfield_10016')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.path).toBe('/rest/api/3/search/jql')
+    const body = calls[0]!.body as { jql: string; fields: string[]; maxResults: number }
+    expect(body.jql).toBe('sprint = 42 ORDER BY Rank ASC')
+    expect(body.fields).toContain('customfield_10016')
+    expect(body.maxResults).toBe(100)
+  })
+
+  it('theo hết các trang nextPageToken — sprint > 100 issue không bị cắt', async () => {
+    const bodies: unknown[] = []
+    let n = 0
+    const client: JiraClient = {
+      call: vi.fn(async (...args: unknown[]) => {
+        bodies.push((args[0] as { body?: unknown }).body)
+        n += 1
+        if (n === 1) {
+          return { issues: [{ key: 'CAG-1', fields: { summary: 'S1' } }], nextPageToken: 'p2' } as never
+        }
+        return { issues: [{ key: 'CAG-2', fields: { summary: 'S2' } }] } as never
+      }),
+    }
+    const out = await getSprintIssues(client, 42, null)
+    expect(out.issues.map((i) => i.key)).toEqual(['CAG-1', 'CAG-2'])
+    expect(Object.keys(out.meta)).toEqual(['CAG-1', 'CAG-2'])
+    expect((bodies[0] as { nextPageToken?: string }).nextPageToken).toBeUndefined()
+    expect((bodies[1] as { nextPageToken?: string }).nextPageToken).toBe('p2')
   })
 
   it('storyPoints null khi không biết field id', async () => {
     const { client } = fakeClient({
-      'GET /rest/agile/1.0/sprint/42/issue': {
+      'POST /rest/api/3/search/jql': {
         issues: [{ key: 'CAG-1', fields: { summary: 'S1', status: { name: 'Open' }, assignee: null, timespent: null } }],
       },
     })
@@ -554,5 +587,29 @@ describe('pickIssues', () => {
   it('JQL lỗi (key không tồn tại → 400) thì vẫn trả kết quả picker', async () => {
     const { client } = fakeClient({ 'GET /rest/api/3/issue/picker': pickerRes(['CAG-1']) })
     expect((await pickIssues(client, 'CAG-404')).map((i) => i.key)).toEqual(['CAG-1'])
+  })
+})
+
+describe('getIssueMeta', () => {
+  it('đọc thẳng một issue, lấy đúng các field meta và trả key CHUẨN của Jira', async () => {
+    const { client, calls } = fakeClient({
+      'GET /rest/api/3/issue/cag-7': {
+        key: 'CAG-7',
+        fields: {
+          summary: 'Fix login',
+          status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } },
+          issuetype: { name: 'Bug', subtask: false },
+          project: { key: 'CAG' },
+        },
+      },
+    })
+    const m = await getIssueMeta(client, 'cag-7')
+    expect(m).toMatchObject({
+      key: 'CAG-7', summary: 'Fix login', statusName: 'In Progress',
+      issueTypeName: 'Bug', projectKey: 'CAG', parentKey: null,
+    })
+    expect(calls[0]!.path).toBe(
+      '/rest/api/3/issue/cag-7?fields=summary,parent,status,issuetype,project',
+    )
   })
 })

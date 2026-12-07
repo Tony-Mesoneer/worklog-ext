@@ -186,6 +186,18 @@ export async function searchRecentIssues(
   return res.issues.map((i) => toIssueMeta(i.key, i.fields))
 }
 
+// Metadata của MỘT issue, đọc thẳng (không qua search nên nhất quán ngay).
+// Dùng để bổ sung issue vừa ghi worklog mà search/jql chưa kịp trả — xem
+// sw/recent-writes. `key` trong kết quả là key CHUẨN của Jira (đúng hoa/thường,
+// key mới nếu issue đã đổi project), không phải chuỗi caller truyền vào.
+export async function getIssueMeta(c: JiraClient, issueKey: string): Promise<IssueMeta> {
+  const res = await c.call<{ key: string; fields: IssueFields }>({
+    method: 'GET',
+    path: `/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=${ISSUE_META_FIELDS.join(',')}`,
+  })
+  return toIssueMeta(res.key, res.fields)
+}
+
 export async function getIssueWorklogs(
   c: JiraClient, issueKey: string, issueSummary: string,
 ): Promise<Worklog[]> {
@@ -413,14 +425,29 @@ export async function getSprintIssues(
   const fields = [...ISSUE_META_FIELDS, 'assignee', 'timespent']
   if (storyPointsFieldId) fields.push(storyPointsFieldId)
 
-  const res = await c.call<{
-    issues: { key: string; fields: Record<string, unknown> }[]
-  }>({
-    method: 'GET',
-    path: `/rest/agile/1.0/sprint/${sprintId}/issue?fields=${fields.join(',')}&maxResults=100`,
-  })
+  // Jira REST v3 search/jql thay cho /rest/agile/1.0/sprint/{id}/issue. Hai khác
+  // biệt cần giữ:
+  //   - `ORDER BY Rank ASC`: endpoint agile trả theo thứ tự backlog của board;
+  //     JQL không có ORDER BY thì thứ tự không xác định.
+  //   - Theo hết nextPageToken: bản agile cũ chỉ lấy 100 issue đầu, sprint lớn
+  //     hơn bị cắt mà không báo gì.
+  const jql = `sprint = ${sprintId} ORDER BY Rank ASC`
+  const raw: { key: string; fields: Record<string, unknown> }[] = []
+  let nextPageToken: string | undefined
+  do {
+    const page = await c.call<{
+      issues: { key: string; fields: Record<string, unknown> }[]
+      nextPageToken?: string
+    }>({
+      method: 'POST',
+      path: '/rest/api/3/search/jql',
+      body: { jql, fields, maxResults: 100, nextPageToken },
+    })
+    raw.push(...page.issues)
+    nextPageToken = page.nextPageToken
+  } while (nextPageToken)
 
-  const issues = res.issues.map((i) => {
+  const issues = raw.map((i) => {
     const f = i.fields
     const sp = storyPointsFieldId ? f[storyPointsFieldId] : null
     const assignee = f['assignee'] as { displayName?: string } | null
@@ -438,7 +465,7 @@ export async function getSprintIssues(
   // `SprintIssue` KHÔNG đổi (buildPointsTable ăn nó nguyên vẹn); metadata đi
   // thành map riêng bên cạnh, đúng như ở đường coverage.
   const meta = toIssueMetaMap(
-    res.issues.map((i) => toIssueMeta(i.key, i.fields as IssueFields)),
+    raw.map((i) => toIssueMeta(i.key, i.fields as IssueFields)),
   )
   return { issues, meta }
 }
