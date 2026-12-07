@@ -413,14 +413,29 @@ export async function getSprintIssues(
   const fields = [...ISSUE_META_FIELDS, 'assignee', 'timespent']
   if (storyPointsFieldId) fields.push(storyPointsFieldId)
 
-  const res = await c.call<{
-    issues: { key: string; fields: Record<string, unknown> }[]
-  }>({
-    method: 'GET',
-    path: `/rest/agile/1.0/sprint/${sprintId}/issue?fields=${fields.join(',')}&maxResults=100`,
-  })
+  // Jira REST v3 search/jql thay cho /rest/agile/1.0/sprint/{id}/issue. Hai khác
+  // biệt cần giữ:
+  //   - `ORDER BY Rank ASC`: endpoint agile trả theo thứ tự backlog của board;
+  //     JQL không có ORDER BY thì thứ tự không xác định.
+  //   - Theo hết nextPageToken: bản agile cũ chỉ lấy 100 issue đầu, sprint lớn
+  //     hơn bị cắt mà không báo gì.
+  const jql = `sprint = ${sprintId} ORDER BY Rank ASC`
+  const raw: { key: string; fields: Record<string, unknown> }[] = []
+  let nextPageToken: string | undefined
+  do {
+    const page = await c.call<{
+      issues: { key: string; fields: Record<string, unknown> }[]
+      nextPageToken?: string
+    }>({
+      method: 'POST',
+      path: '/rest/api/3/search/jql',
+      body: { jql, fields, maxResults: 100, nextPageToken },
+    })
+    raw.push(...page.issues)
+    nextPageToken = page.nextPageToken
+  } while (nextPageToken)
 
-  const issues = res.issues.map((i) => {
+  const issues = raw.map((i) => {
     const f = i.fields
     const sp = storyPointsFieldId ? f[storyPointsFieldId] : null
     const assignee = f['assignee'] as { displayName?: string } | null
@@ -438,7 +453,7 @@ export async function getSprintIssues(
   // `SprintIssue` KHÔNG đổi (buildPointsTable ăn nó nguyên vẹn); metadata đi
   // thành map riêng bên cạnh, đúng như ở đường coverage.
   const meta = toIssueMetaMap(
-    res.issues.map((i) => toIssueMeta(i.key, i.fields as IssueFields)),
+    raw.map((i) => toIssueMeta(i.key, i.fields as IssueFields)),
   )
   return { issues, meta }
 }
