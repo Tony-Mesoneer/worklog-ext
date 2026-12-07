@@ -186,6 +186,18 @@ export async function searchRecentIssues(
   return res.issues.map((i) => toIssueMeta(i.key, i.fields))
 }
 
+// Metadata của MỘT issue, đọc thẳng (không qua search nên nhất quán ngay).
+// Dùng để bổ sung issue vừa ghi worklog mà search/jql chưa kịp trả — xem
+// sw/recent-writes. `key` trong kết quả là key CHUẨN của Jira (đúng hoa/thường,
+// key mới nếu issue đã đổi project), không phải chuỗi caller truyền vào.
+export async function getIssueMeta(c: JiraClient, issueKey: string): Promise<IssueMeta> {
+  const res = await c.call<{ key: string; fields: IssueFields }>({
+    method: 'GET',
+    path: `/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=${ISSUE_META_FIELDS.join(',')}`,
+  })
+  return toIssueMeta(res.key, res.fields)
+}
+
 export async function getIssueWorklogs(
   c: JiraClient, issueKey: string, issueSummary: string,
 ): Promise<Worklog[]> {
