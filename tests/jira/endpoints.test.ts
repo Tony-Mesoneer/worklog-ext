@@ -162,7 +162,21 @@ describe('searchRecentIssues', () => {
     // KHÔNG lọc theo sprint đang mở — đó chính là chỗ searchMyIssues bỏ sót.
     expect(jql).not.toContain('openSprints')
     expect(jql).not.toContain('assignee')
+    expect(jql).toContain('issuetype not in subTaskIssueTypes()')
     expect(out).toEqual([flatMeta('CAG-9', 'S9')])
+  })
+
+  it('bỏ sub-task kể cả khi JQL vẫn trả về (team-managed project)', async () => {
+    const { client } = fakeClient({
+      'POST /rest/api/3/search/jql': {
+        issues: [
+          { key: 'CAG-9', fields: { summary: 'Story', issuetype: { name: 'Story', subtask: false } } },
+          { key: 'CAG-10', fields: { summary: 'Sub', issuetype: { name: 'Subtask', subtask: true } } },
+        ],
+      },
+    })
+    const out = await searchRecentIssues(client, { projects: [] })
+    expect(out.map((i) => i.key)).toEqual(['CAG-9'])
   })
 
   it('nhận số ngày khác', async () => {
@@ -187,9 +201,22 @@ describe('searchMyIssues', () => {
     expect(jql).toContain('sprint in openSprints()')
     expect(jql).toContain('project in ("CAG","OPS")')
     expect(jql).toContain('ORDER BY updated DESC')
+    expect(jql).toContain('issuetype not in subTaskIssueTypes()')
     expect(out).toEqual([flatMeta('CAG-1', 'S1')])
     expect((calls[0]!.body as { fields: string[] }).fields)
       .toEqual(['summary', 'parent', 'status', 'issuetype', 'project'])
+  })
+
+  it('không trả sub-task trong danh sách sprint của tôi', async () => {
+    const { client } = fakeClient({
+      'POST /rest/api/3/search/jql': {
+        issues: [
+          { key: 'CAG-1', fields: { summary: 'Task', issuetype: { name: 'Task', subtask: false } } },
+          { key: 'CAG-2', fields: { summary: 'Sub', issuetype: { name: 'Sub-task', subtask: true } } },
+        ],
+      },
+    })
+    expect((await searchMyIssues(client, { projects: [] })).map((i) => i.key)).toEqual(['CAG-1'])
   })
 
   it('bỏ điều kiện project khi không chọn project nào', async () => {
@@ -570,7 +597,11 @@ describe('pickIssues', () => {
     const out = await pickIssues(client, 'login', ['CAG'])
     expect(out.map((i) => i.key)).toEqual(['CAG-1', 'CAG-2', 'CAG-9'])
     const body = calls.find((c) => c.method === 'POST')!.body as { jql: string }
-    expect(body.jql).toBe('text ~ "login" AND project in ("CAG") ORDER BY updated DESC')
+    expect(body.jql).toBe(
+      'text ~ "login" AND issuetype not in subTaskIssueTypes() AND project in ("CAG") ORDER BY updated DESC',
+    )
+    // Picker cũng được yêu cầu bỏ sub-task.
+    expect(calls.find((c) => c.method === 'GET')!.path).toContain('showSubTasks=false')
   })
 
   it('gõ đúng key (kể cả chữ thường) thì tra thẳng issuekey, không lọc project', async () => {
@@ -581,7 +612,9 @@ describe('pickIssues', () => {
     const out = await pickIssues(client, ' other-42 ', ['CAG'])
     expect(out).toEqual([{ key: 'OTHER-42', summary: 'S OTHER-42' }])
     const body = calls.find((c) => c.method === 'POST')!.body as { jql: string }
-    expect(body.jql).toBe('issuekey = "OTHER-42" ORDER BY updated DESC')
+    expect(body.jql).toBe(
+      'issuekey = "OTHER-42" AND issuetype not in subTaskIssueTypes() ORDER BY updated DESC',
+    )
   })
 
   it('JQL lỗi (key không tồn tại → 400) thì vẫn trả kết quả picker', async () => {
