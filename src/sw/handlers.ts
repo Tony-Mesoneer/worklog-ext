@@ -126,7 +126,7 @@ async function fetchCeremonyCandidates(
   projects: string[],
   summaries: string[],
 ): Promise<CeremonyCandidate[]> {
-  const found = await api.searchSprintSubtasks(c, { projects, summaries })
+  const found = await api.searchSprintEventIssues(c, { projects, summaries })
   if (found.length === 0) return []
 
   const only = sprints[0]
@@ -396,7 +396,7 @@ export async function handle(msg: Message): Promise<unknown> {
     case 'ceremonies/list': {
       const config = await loadConfig()
       const c = await makeClient(config)
-      return await api.searchSprintSubtasks(c, {
+      return await api.searchSprintEventIssues(c, {
         projects: config.projects,
       }) satisfies CeremoniesListResult
     }

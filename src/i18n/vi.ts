@@ -108,49 +108,50 @@ export const vi: Messages = {
     events: {
       title: '5. Sprint event',
       hint1:
-        'Mỗi event là một nút một-cú-bấm trong side panel. Chọn sub-task theo TÊN thì mỗi '
-        + 'sprint mới nút tự trỏ sang sub-task mới của sprint đó — không còn ghi giờ vào '
-        + 'sprint cũ. Chỉ nhập issue key khi muốn ghim cứng một issue.',
+        'Mỗi event là một nút một-cú-bấm trong side panel. Chọn issue theo TÊN (ví dụ task '
+        + '"S43 - Sprint Activities", hoặc một sub-task) thì mỗi sprint mới nút tự trỏ sang '
+        + 'issue cùng tên của sprint đó — số sprint ở đầu/cuối tên được bỏ qua. Chỉ nhập '
+        + 'issue key khi muốn ghim cứng một issue.',
       hint2:
-        'Mỗi dòng trong danh sách hiện tên sub-task — task cha để phân biệt các sub-task '
-        + 'trùng tên. Tên nào bị nhiều sub-task dùng trong cùng sprint thì bị khoá: '
+        'Mỗi dòng trong danh sách hiện tên issue — task cha (hoặc issue key) để phân biệt '
+        + 'các issue trùng tên. Tên nào bị nhiều issue dùng trong cùng sprint thì bị khoá: '
         + 'extension khớp theo tên chính xác nên không thể biết chọn cái nào. Muốn dùng '
         + 'đúng một trong số đó thì nhập issue key.',
-      loadingSubtasks: 'Đang tải sub-task của sprint đang mở…',
+      loadingSubtasks: 'Đang tải issue của sprint đang mở…',
       refreshSubtasks: 'Làm mới danh sách',
-      subtaskCount: (count: number): string => `${count} sub-task trong sprint đang mở.`,
+      subtaskCount: (count: number): string => `${count} issue trong sprint đang mở.`,
       loadError: (reason: string): string =>
-        `Không tải được danh sách sub-task của sprint (${reason}). Vẫn chọn được tên đã `
+        `Không tải được danh sách issue của sprint (${reason}). Vẫn chọn được tên đã `
         + 'lưu, hoặc nhập issue key thủ công.',
       noSubtasks:
-        'Sprint đang mở không có sub-task nào (hoặc chưa chọn project ở mục 3) — chưa có '
+        'Sprint đang mở không có issue nào (hoặc chưa chọn project ở mục 3) — chưa có '
         + 'gì để chọn theo tên.',
       colName: 'Tên',
-      colSubtask: 'Sub-task trong sprint',
+      colSubtask: 'Issue trong sprint',
       colIssueKey: 'Issue key (ghim)',
       colMinutes: 'Phút mặc định',
       colComment: 'Comment mặc định',
       noMatch: '— dùng issue key —',
       dupLabel: (value: string, duplicateCount: number, parentLabel: string | null): string =>
-        `${value} · trùng tên (${duplicateCount} sub-task), không chọn được`
+        `${value} · trùng tên (${duplicateCount} issue), không chọn được`
         + (parentLabel === null ? '' : ` — ${parentLabel}`),
       savedDuplicate: (name: string): string =>
         `${name} — đang lưu, trùng tên trong sprint`,
       savedMissing: (name: string): string =>
         `${name} — đang lưu, không có trong sprint đang mở`,
       ambiguous: (count: number, summary: string): string =>
-        `Có ${count} sub-task tên “${summary}” trong sprint đang mở — extension không `
+        `Có ${count} issue tên “${summary}” trong sprint đang mở — extension không `
         + 'phân biệt được cái nào, nên nút trong side panel bị khoá. Nhập issue key ở cột '
         + 'bên cạnh để ghim đúng một issue.',
       nameAria: (id: string): string => `Tên event ${id}`,
-      subtaskAria: (id: string): string => `Sub-task của ${id}`,
+      subtaskAria: (id: string): string => `Issue của ${id}`,
       issueKeyAria: (id: string): string => `Issue key ghim của ${id}`,
       minutesAria: (id: string): string => `Phút mặc định của ${id}`,
       commentAria: (id: string): string => `Comment mặc định của ${id}`,
       removeAria: (id: string): string => `Xoá event ${id}`,
       newNamePlaceholder: 'Tên',
       newNameAria: 'Tên event mới',
-      newSubtaskAria: 'Sub-task của event mới',
+      newSubtaskAria: 'Issue của event mới',
       newIssueKeyPlaceholder: 'Issue key',
       newIssueKeyAria: 'Issue key ghim của event mới',
       newMinutesAria: 'Phút mặc định của event mới',

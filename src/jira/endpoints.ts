@@ -375,21 +375,26 @@ export async function getActiveSprint(
 // làm cả query sai cú pháp và Jira trả 400 không đọc được.
 const jqlString = (s: string): string => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 
-// MỘT request cho TẤT CẢ ceremony: các tên được OR vào cùng một JQL thay vì mỗi
+// MỘT search cho TẤT CẢ ceremony: các tên được OR vào cùng một JQL thay vì mỗi
 // event một round-trip. Đổi lại, kết quả là một rổ trộn — `~` của Jira là fuzzy
 // match theo từ nên "Sprint Review" cũng kéo "Sprint Retro" về. Việc đối chiếu
 // tên chính xác nằm ở core/event-resolve, KHÔNG ở đây.
 //
-// `summaries` rỗng → lấy toàn bộ sub-task trong sprint đang mở (dropdown Options).
+// MỌI loại issue, không chỉ Sub-task: team log ceremony thẳng vào task
+// "S43 - Sprint Activities", và sprint có thể không có sub-task nào. Lọc
+// `issuetype = Sub-task` khiến dropdown chỉ còn vài sub-task "Implement: …"
+// lạc vào — trông như danh sách việc của riêng người dùng.
+//
+// `summaries` rỗng → lấy toàn bộ issue trong sprint đang mở (dropdown Options).
+// Theo hết nextPageToken: không lọc loại issue thì sprint dễ vượt 100.
 //
 // Trả IssueMeta (chứ không chỉ key + summary) vì `parent` đi kèm KHÔNG tốn
-// request nào thêm — nó chỉ là một field nữa trong search vốn đã chạy — và
-// dropdown ở Options cần tên cha để phân biệt các sub-task trùng tên. Đường
-// tra ceremony vẫn chỉ dùng key + summary.
-export async function searchSprintSubtasks(
+// request nào thêm, và dropdown ở Options cần tên cha để phân biệt các
+// sub-task trùng tên. Đường tra ceremony vẫn chỉ dùng key + summary.
+export async function searchSprintEventIssues(
   c: JiraClient, args: { projects: string[]; summaries?: string[] },
 ): Promise<IssueMeta[]> {
-  const clauses = ['issuetype = Sub-task', 'sprint in openSprints()']
+  const clauses = ['sprint in openSprints()']
   if (args.projects.length > 0) {
     clauses.push(`project in (${args.projects.map((p) => jqlString(p)).join(',')})`)
   }
@@ -399,14 +404,21 @@ export async function searchSprintSubtasks(
   }
   const jql = `${clauses.join(' AND ')} ORDER BY summary ASC`
 
-  const res = await c.call<{
-    issues: { key: string; fields: IssueFields }[]
-  }>({
-    method: 'POST',
-    path: '/rest/api/3/search/jql',
-    body: { jql, fields: [...ISSUE_META_FIELDS], maxResults: 100 },
-  })
-  return res.issues.map((i) => toIssueMeta(i.key, i.fields))
+  const out: IssueMeta[] = []
+  let nextPageToken: string | undefined
+  do {
+    const page = await c.call<{
+      issues: { key: string; fields: IssueFields }[]
+      nextPageToken?: string
+    }>({
+      method: 'POST',
+      path: '/rest/api/3/search/jql',
+      body: { jql, fields: [...ISSUE_META_FIELDS], maxResults: 100, nextPageToken },
+    })
+    out.push(...page.issues.map((i) => toIssueMeta(i.key, i.fields)))
+    nextPageToken = page.nextPageToken
+  } while (nextPageToken)
+  return out
 }
 
 // Lọc ra những key thuộc đúng một sprint. Chỉ cần khi có NHIỀU sprint đang mở:

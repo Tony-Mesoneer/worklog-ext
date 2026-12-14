@@ -69,6 +69,15 @@ describe('buildCeremonyOptions', () => {
     expect(new Set(dup.map((r) => r.parentLabel)).size).toBe(3)
   })
 
+  it('task "S43 - Sprint Activities" (không cha) → lưu tên đã bỏ nhãn sprint, hiện tên thật + key', () => {
+    const rows = buildCeremonyOptions([sub('CAG-3739', 'S43 - Sprint Activities')])
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.value).toBe('Sprint Activities')
+    expect(rows[0]!.parentLabel).toBeNull()
+    expect(rows[0]!.label).toBe('S43 - Sprint Activities (CAG-3739)')
+    expect(rows[0]!.usable).toBe(true)
+  })
+
   it('tên duy nhất vẫn dùng được và mang tên cha', () => {
     const rows = buildCeremonyOptions(REAL_SPRINT)
     const one = rows.find((r) => r.value === 'Sprint Review')
@@ -83,10 +92,10 @@ describe('buildCeremonyOptions', () => {
     expect(buildCeremonyOptions(REAL_SPRINT)).toHaveLength(5)
   })
 
-  it('sub-task không có cha vẫn hiện, nói rõ là không rõ cha', () => {
+  it('issue không có cha (task/story) vẫn hiện, kèm key để nhận ra', () => {
     const rows = buildCeremonyOptions([sub('CAG-1', 'Sprint Retro')])
     expect(rows[0]!.parentLabel).toBeNull()
-    expect(rows[0]!.label).toBe('Sprint Retro — không rõ task cha')
+    expect(rows[0]!.label).toBe('Sprint Retro (CAG-1)')
   })
 
   it('chỉ có parentKey (Jira không trả tên cha) → hiện key', () => {

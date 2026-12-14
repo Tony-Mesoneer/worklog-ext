@@ -7,14 +7,14 @@ import { defaultConfig, type Config } from '@/core/config-schema'
 import type { EventsResolveResult } from '@/sw/messages'
 
 const getActiveSprints = vi.fn()
-const searchSprintSubtasks = vi.fn()
+const searchSprintEventIssues = vi.fn()
 const filterKeysInSprint = vi.fn()
 
 vi.mock('@/jira/client', () => ({ createClient: () => ({ call: vi.fn() }) }))
 vi.mock('@/jira/auth', () => ({ cookieAuth: {}, tokenAuth: () => ({}) }))
 vi.mock('@/jira/endpoints', () => ({
   getActiveSprints: (...a: unknown[]) => getActiveSprints(...a),
-  searchSprintSubtasks: (...a: unknown[]) => searchSprintSubtasks(...a),
+  searchSprintEventIssues: (...a: unknown[]) => searchSprintEventIssues(...a),
   filterKeysInSprint: (...a: unknown[]) => filterKeysInSprint(...a),
 }))
 
@@ -53,7 +53,7 @@ const resolve = (force = false) =>
 describe('events/resolve', () => {
   beforeEach(() => {
     getActiveSprints.mockReset()
-    searchSprintSubtasks.mockReset()
+    searchSprintEventIssues.mockReset()
     filterKeysInSprint.mockReset()
   })
 
@@ -61,7 +61,7 @@ describe('events/resolve', () => {
     setConfig({ primaryBoardId: 42, sprintEvents: [event('Daily', '', 'CAG-100')] })
     const res = await resolve()
     expect(getActiveSprints).not.toHaveBeenCalled()
-    expect(searchSprintSubtasks).not.toHaveBeenCalled()
+    expect(searchSprintEventIssues).not.toHaveBeenCalled()
     expect(res.events[0]!.issueKey).toBe('CAG-100')
   })
 
@@ -71,13 +71,13 @@ describe('events/resolve', () => {
       sprintEvents: [event('Daily', 'Daily Scrum'), event('Retro', 'Sprint Retro')],
     })
     getActiveSprints.mockResolvedValue([S34])
-    searchSprintSubtasks.mockResolvedValue([
+    searchSprintEventIssues.mockResolvedValue([
       { key: 'CAG-3065', summary: 'Daily Scrum' },
       { key: 'CAG-3067', summary: 'Sprint Retro' },
     ])
 
     const res = await resolve()
-    expect(searchSprintSubtasks).toHaveBeenCalledTimes(1)
+    expect(searchSprintEventIssues).toHaveBeenCalledTimes(1)
     expect(filterKeysInSprint).not.toHaveBeenCalled()
     expect(res.sprintName).toBe('S34')
     expect(res.events.map((e) => e.issueKey)).toEqual(['CAG-3065', 'CAG-3067'])
@@ -89,9 +89,9 @@ describe('events/resolve', () => {
       sprintEvents: [event('Daily', 'Daily Scrum'), event('Retro', 'Sprint Retro')],
     })
     getActiveSprints.mockResolvedValue([S34])
-    searchSprintSubtasks.mockResolvedValue([])
+    searchSprintEventIssues.mockResolvedValue([])
     await resolve()
-    expect(searchSprintSubtasks.mock.calls[0]![1]).toEqual({
+    expect(searchSprintEventIssues.mock.calls[0]![1]).toEqual({
       projects: ['CAG'], summaries: ['Daily Scrum', 'Sprint Retro'],
     })
   })
@@ -101,11 +101,11 @@ describe('events/resolve', () => {
       primaryBoardId: 42, projects: ['CAG'], sprintEvents: [event('Daily', 'Daily Scrum')],
     })
     getActiveSprints.mockResolvedValue([S34])
-    searchSprintSubtasks.mockResolvedValue([{ key: 'CAG-3065', summary: 'Daily Scrum' }])
+    searchSprintEventIssues.mockResolvedValue([{ key: 'CAG-3065', summary: 'Daily Scrum' }])
 
     await resolve()
     const res = await resolve()
-    expect(searchSprintSubtasks).toHaveBeenCalledTimes(1)
+    expect(searchSprintEventIssues).toHaveBeenCalledTimes(1)
     expect(res.events[0]!.issueKey).toBe('CAG-3065')
   })
 
@@ -114,11 +114,11 @@ describe('events/resolve', () => {
       primaryBoardId: 42, projects: ['CAG'], sprintEvents: [event('Daily', 'Daily Scrum')],
     })
     getActiveSprints.mockResolvedValue([S34])
-    searchSprintSubtasks.mockResolvedValue([{ key: 'CAG-3065', summary: 'Daily Scrum' }])
+    searchSprintEventIssues.mockResolvedValue([{ key: 'CAG-3065', summary: 'Daily Scrum' }])
     expect((await resolve()).events[0]!.issueKey).toBe('CAG-3065')
 
     getActiveSprints.mockResolvedValue([S35])
-    searchSprintSubtasks.mockResolvedValue([{ key: 'CAG-3071', summary: 'Daily Scrum' }])
+    searchSprintEventIssues.mockResolvedValue([{ key: 'CAG-3071', summary: 'Daily Scrum' }])
     const res = await resolve()
     expect(res.events[0]!.issueKey).toBe('CAG-3071')
     expect(res.sprintName).toBe('S35')
@@ -129,10 +129,10 @@ describe('events/resolve', () => {
       primaryBoardId: 42, projects: ['CAG'], sprintEvents: [event('Daily', 'Daily Scrum')],
     })
     getActiveSprints.mockResolvedValue([S34])
-    searchSprintSubtasks.mockResolvedValue([{ key: 'CAG-3065', summary: 'Daily Scrum' }])
+    searchSprintEventIssues.mockResolvedValue([{ key: 'CAG-3065', summary: 'Daily Scrum' }])
     await resolve()
     await resolve(true)
-    expect(searchSprintSubtasks).toHaveBeenCalledTimes(2)
+    expect(searchSprintEventIssues).toHaveBeenCalledTimes(2)
   })
 
   it('hai sprint đang mở → quy ứng viên về sprint và chọn sprint muộn nhất', async () => {
@@ -140,7 +140,7 @@ describe('events/resolve', () => {
       primaryBoardId: 42, projects: ['CAG'], sprintEvents: [event('Daily', 'Daily Scrum')],
     })
     getActiveSprints.mockResolvedValue([S34, S35])
-    searchSprintSubtasks.mockResolvedValue([
+    searchSprintEventIssues.mockResolvedValue([
       { key: 'CAG-3065', summary: 'Daily Scrum' },
       { key: 'CAG-3071', summary: 'Daily Scrum' },
     ])
@@ -159,7 +159,7 @@ describe('events/resolve', () => {
       primaryBoardId: 42, projects: ['CAG'], sprintEvents: [event('Daily', 'Daily Scrum')],
     })
     getActiveSprints.mockResolvedValue([S34, S35])
-    searchSprintSubtasks.mockResolvedValue([
+    searchSprintEventIssues.mockResolvedValue([
       { key: 'CAG-3065', summary: 'Daily Scrum' },
       { key: 'CAG-3071', summary: 'Daily Scrum' },
     ])
@@ -178,7 +178,7 @@ describe('events/resolve', () => {
     getActiveSprints.mockResolvedValue([])
 
     const res = await resolve()
-    expect(searchSprintSubtasks).not.toHaveBeenCalled()
+    expect(searchSprintEventIssues).not.toHaveBeenCalled()
     expect(res.events[0]!.issueKey).toBeNull()
     expect(res.events[0]!.reason).toContain('không có sprint nào đang mở')
     expect(res.events[1]!.issueKey).toBe('CAG-100')
@@ -197,7 +197,7 @@ describe('events/resolve', () => {
       sprintEvents: [event('Daily', 'Daily Scrum', 'CAG-3065')],
     })
     getActiveSprints.mockResolvedValue([S34])
-    searchSprintSubtasks.mockResolvedValue([{ key: 'CAG-3200', summary: 'Daily Standup' }])
+    searchSprintEventIssues.mockResolvedValue([{ key: 'CAG-3200', summary: 'Daily Standup' }])
 
     const res = await resolve()
     expect(res.events[0]!.issueKey).toBeNull()

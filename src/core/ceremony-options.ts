@@ -1,7 +1,7 @@
 // src/core/ceremony-options.ts
 //
-// Biến danh sách sub-task của sprint đang mở thành các DÒNG CHỌN cho dropdown
-// "Sub-task trong sprint" ở Options.
+// Biến danh sách issue (task và sub-task) của sprint đang mở thành các DÒNG
+// CHỌN cho dropdown "Issue trong sprint" ở Options.
 //
 // Vì sao cần lớp này: dropdown cũ chỉ liệt kê TÊN sub-task, nên trong sprint
 // thật nó hiện bốn dòng gần như giống nhau — một "Sprint Review" (ceremony) và
@@ -26,7 +26,7 @@
 //
 // File thuần: không chrome, không fetch, không react.
 
-import { normalizeSummary } from './event-resolve'
+import { normalizeSummary, stripSprintTag } from './event-resolve'
 
 /**
  * Một sub-task ứng viên cho dropdown. Hình dạng này là TẬP CON của
@@ -43,7 +43,7 @@ export type CeremonySubtask = {
 export type CeremonyOption = {
   /** Issue key của sub-task — dùng làm React key, KHÔNG phải giá trị lưu. */
   issueKey: string
-  /** Giá trị commit vào `matchSummary`: summary THÔ, chưa chuẩn hoá. */
+  /** Giá trị commit vào `matchSummary`: summary đã bỏ nhãn sprint, giữ hoa/thường. */
   value: string
   /** Phần mô tả cha đã format, null khi sub-task không có cha. */
   parentLabel: string | null
@@ -54,11 +54,6 @@ export type CeremonyOption = {
   /** false = chọn tên này không bao giờ tra được issue → UI PHẢI khoá option. */
   usable: boolean
 }
-
-// Không có cha là chuyện BÌNH THƯỜNG, không phải lỗi: Jira bỏ `fields.parent`
-// khi issue không phải sub-task, hoặc khi field bị khoá quyền. Nói ra "không
-// biết cha" còn hơn để dòng trống trông như lỗi render.
-const NO_PARENT = 'không rõ task cha'
 
 // Cha hiện bằng TÊN khi có (người dùng nhận ra "S34 - Sprint activities"), rơi
 // về key khi Jira chỉ trả key. Hai thứ này là toàn bộ những gì IssueMeta có.
@@ -136,14 +131,20 @@ export function buildCeremonyOptions(
   return dedupeByKey(items)
     .filter(named)
     .map((s) => {
-      const value = s.summary.trim()
+      // Giá trị lưu đã bỏ nhãn sprint ("S43 - Sprint Activities" → "Sprint
+      // Activities") để sprint sau vẫn khớp; nhãn hiển thị giữ tên thật để
+      // người dùng nhận ra đúng issue trong Jira.
+      const raw = s.summary.replace(/\s+/g, ' ').trim()
+      const value = stripSprintTag(raw)
       const parentLabel = parentLabelOf(s)
       const duplicateCount = counts.get(normalizeSummary(s.summary)) ?? 1
       return {
         issueKey: s.key,
         value,
         parentLabel,
-        label: `${value} — ${parentLabel ?? NO_PARENT}`,
+        // Task/Story không có cha là chuyện thường (task "Sprint activities"
+        // log thẳng được), nên khi đó hiện key thay vì "không rõ task cha".
+        label: parentLabel === null ? `${raw} (${s.key})` : `${raw} — ${parentLabel}`,
         duplicateCount,
         usable: duplicateCount <= 1,
       }

@@ -2,8 +2,8 @@
 //
 // Ghép sprint event (cấu hình) với sub-task ceremony THẬT trong sprint đang mở.
 //
-// Vì sao cần lớp này: ceremony ở Jira của team là Sub-task nằm dưới một Task
-// "Sprint activities" ĐƯỢC TẠO LẠI mỗi sprint. Hardcode issueKey nghĩa là từ
+// Vì sao cần lớp này: ceremony ở Jira của team là Task "Sprint activities"
+// (hoặc sub-task dưới nó) ĐƯỢC TẠO LẠI mỗi sprint. Hardcode issueKey nghĩa là từ
 // sprint sau trở đi mọi giờ ceremony chảy vào sub-task của sprint TRƯỚC — im
 // lặng, không lỗi, chỉ phát hiện ra khi có người thắc mắc sao sprint mới không
 // có giờ ceremony. Nên issue key được tra tại runtime theo TÊN sub-task.
@@ -40,10 +40,29 @@ export type ResolvedSprintEvent = {
   source: 'manual' | 'summary'
 }
 
+// Nhãn sprint ở đầu hoặc cuối tên: "S43 - Sprint Activities", "Sprint
+// activities - Sprint 35". Task "Sprint activities" được TẠO LẠI mỗi sprint
+// với số mới, nên event ghi thẳng vào task đó (không qua sub-task) chỉ tra lại
+// được ở sprint sau nếu phần số sprint bị bỏ qua khi so tên. Bắt buộc có dấu
+// phân cách: "S3 Bucket cleanup" là tên thật, không phải nhãn sprint.
+const SPRINT_TAG = String.raw`(?:s|sprint)\s*\d+`
+const LEADING_SPRINT_TAG = new RegExp(String.raw`^${SPRINT_TAG}\s*[-–—:|]\s*`, 'i')
+const TRAILING_SPRINT_TAG = new RegExp(String.raw`\s*[-–—:|]\s*${SPRINT_TAG}$`, 'i')
+
+/** Bỏ nhãn sprint ở hai đầu, GIỮ hoa/thường — dùng làm giá trị lưu và hiển thị. */
+export function stripSprintTag(s: string): string {
+  const t = s.replace(/\s+/g, ' ').trim()
+  const stripped = t.replace(LEADING_SPRINT_TAG, '').replace(TRAILING_SPRINT_TAG, '').trim()
+  // Tên chỉ có mỗi nhãn ("S43 -") thì giữ nguyên, không thì nó thành rỗng và
+  // bị coi như "chưa chọn gì".
+  return stripped === '' ? t : stripped
+}
+
 // Chuẩn hoá để so sánh: gộp mọi khoảng trắng (kể cả NBSP mà Jira hay chèn) về
-// một space, cắt hai đầu, hạ chữ thường. "  Daily   Scrum " === "daily scrum".
+// một space, cắt hai đầu, bỏ nhãn sprint, hạ chữ thường.
+// "  Daily   Scrum " === "daily scrum"; "S43 - Sprint Activities" === "sprint activities".
 export function normalizeSummary(s: string): string {
-  return s.replace(/\s+/g, ' ').trim().toLowerCase()
+  return stripSprintTag(s).toLowerCase()
 }
 
 const quote = (s: string) => `"${s}"`

@@ -31,6 +31,19 @@ describe('normalizeSummary', () => {
     expect(normalizeSummary('DAILY SCRUM')).toBe(normalizeSummary('daily scrum'))
   })
 
+  it('bỏ nhãn sprint ở đầu hoặc cuối — task "Sprint activities" đổi số mỗi sprint', () => {
+    expect(normalizeSummary('S43 - Sprint Activities')).toBe('sprint activities')
+    expect(normalizeSummary('S44 – Sprint Activities')).toBe('sprint activities')
+    expect(normalizeSummary('Sprint activities - Sprint 35')).toBe('sprint activities')
+    expect(normalizeSummary('Sprint 12: Sprint activities')).toBe('sprint activities')
+  })
+
+  it('không đụng tên thật chỉ trông giống nhãn sprint', () => {
+    expect(normalizeSummary('S3 Bucket cleanup')).toBe('s3 bucket cleanup')
+    expect(normalizeSummary('Sprint Review')).toBe('sprint review')
+    expect(normalizeSummary('S43 -')).toBe('s43 -')
+  })
+
   it('gộp cả non-breaking space mà Jira hay chèn', () => {
     expect(normalizeSummary('Daily Scrum')).toBe('daily scrum')
   })
@@ -87,6 +100,17 @@ describe('resolveSprintEvents — khớp tên chính xác', () => {
       [cand('CAG-3065', 'Daily Scrum ')],
     )
     expect(r!.issueKey).toBe('CAG-3065')
+  })
+})
+
+describe('resolveSprintEvents — task "Sprint activities" đổi số mỗi sprint', () => {
+  it('lưu "Sprint Activities" ở sprint 43 → sprint 44 vẫn trỏ đúng task mới', () => {
+    const [r] = resolveSprintEvents(
+      [ev({ matchSummary: 'Sprint Activities' })],
+      [cand('CAG-3801', 'S44 - Sprint Activities')],
+    )
+    expect(r!.issueKey).toBe('CAG-3801')
+    expect(r!.source).toBe('summary')
   })
 })
 
