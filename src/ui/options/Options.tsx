@@ -636,6 +636,9 @@ function EventsSection({ config, save }: SectionProps) {
   const [subtasks, setSubtasks] = useState<CeremoniesListResult>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  // Tăng lên mỗi lần bấm "Làm mới": sprint có thể vừa sinh sub-task mới trong
+  // lúc trang này đang mở, và trước đây chỉ có cách tải lại cả trang.
+  const [reloadTick, setReloadTick] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -645,7 +648,7 @@ function EventsSection({ config, save }: SectionProps) {
       .catch((e: unknown) => { if (!cancelled) setLoadError(toUiError(e).message) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [config.projects.join(','), config.primaryBoardId])
+  }, [config.projects.join(','), config.primaryBoardId, reloadTick])
 
   // Một dòng cho MỖI sub-task (kèm cha), và tên trùng bị đánh dấu không dùng
   // được. Logic thuần nằm ở core/ceremony-options — ở đây chỉ còn hiển thị.
@@ -689,7 +692,19 @@ function EventsSection({ config, save }: SectionProps) {
         <Hint>{t.options.events.hint1}</Hint>
         <Hint>{t.options.events.hint2}</Hint>
 
-        {loading && <Hint>{t.options.events.loadingSubtasks}</Hint>}
+        <div style={{ display: 'flex', alignItems: 'center', gap: space.x2, flexWrap: 'wrap' }}>
+          <Button
+            variant="ghost" size="sm" loading={loading}
+            onClick={() => setReloadTick((n) => n + 1)}
+          >
+            {t.options.events.refreshSubtasks}
+          </Button>
+          <Hint>
+            {loading
+              ? t.options.events.loadingSubtasks
+              : loadError === null ? t.options.events.subtaskCount(subtasks.length) : null}
+          </Hint>
+        </div>
         {loadError !== null && (
           <Banner kind="warn">{t.options.events.loadError(loadError)}</Banner>
         )}

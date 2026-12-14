@@ -117,6 +117,8 @@ export const vi: Messages = {
         + 'extension khớp theo tên chính xác nên không thể biết chọn cái nào. Muốn dùng '
         + 'đúng một trong số đó thì nhập issue key.',
       loadingSubtasks: 'Đang tải sub-task của sprint đang mở…',
+      refreshSubtasks: 'Làm mới danh sách',
+      subtaskCount: (count: number): string => `${count} sub-task trong sprint đang mở.`,
       loadError: (reason: string): string =>
         `Không tải được danh sách sub-task của sprint (${reason}). Vẫn chọn được tên đã `
         + 'lưu, hoặc nhập issue key thủ công.',

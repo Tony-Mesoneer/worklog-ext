@@ -129,6 +129,9 @@ export const en = {
         + 'same sprint is locked: the extension matches on the exact name, so it cannot '
         + 'know which one you mean. To use one of them, enter its issue key.',
       loadingSubtasks: 'Loading sub-tasks of the open sprint…',
+      refreshSubtasks: 'Refresh list',
+      subtaskCount: (count: number): string =>
+        `${count} sub-task${count === 1 ? '' : 's'} in the open sprint.`,
       loadError: (reason: string): string =>
         `Could not load the sprint's sub-task list (${reason}). You can still pick a `
         + 'saved name, or enter an issue key manually.',
