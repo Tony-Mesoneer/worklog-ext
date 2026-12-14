@@ -136,12 +136,19 @@ export async function searchIssuesWithWorklogs(
   return out
 }
 
+// Danh sách issue để CHỌN ghi giờ (side panel) chỉ gồm issue cấp trên — Story,
+// Task, Bug…, không có sub-task. Lọc ở JQL để sub-task không chiếm chỗ trong
+// maxResults; lọc thêm theo cờ `isSubtask` vì sub-task của team-managed project
+// không phải lúc nào cũng nằm trong subTaskIssueTypes(). Ceremony sub-task vẫn
+// ghi được qua nút sprint event, đường đó không đi qua các hàm này.
+const NOT_SUBTASK = 'issuetype not in subTaskIssueTypes()'
+
 // Danh sách issue của chính người dùng trong sprint hiện tại, dùng làm lựa
 // chọn mặc định ở side panel (spec §7) thay vì bắt gõ ≥2 ký tự.
 export async function searchMyIssues(
   c: JiraClient, args: { projects: string[] },
 ): Promise<IssueMeta[]> {
-  const clauses = ['assignee = currentUser()', 'sprint in openSprints()']
+  const clauses = ['assignee = currentUser()', 'sprint in openSprints()', NOT_SUBTASK]
   if (args.projects.length > 0) {
     clauses.push(`project in (${args.projects.map((p) => `"${p}"`).join(',')})`)
   }
@@ -154,7 +161,7 @@ export async function searchMyIssues(
     path: '/rest/api/3/search/jql',
     body: { jql, fields: [...ISSUE_META_FIELDS], maxResults: 50 },
   })
-  return res.issues.map((i) => toIssueMeta(i.key, i.fields))
+  return res.issues.map((i) => toIssueMeta(i.key, i.fields)).filter((m) => !m.isSubtask)
 }
 
 // Issue mà CHÍNH người dùng vừa log giờ vào, gần đây nhất. Bổ sung cho
@@ -170,7 +177,7 @@ export async function searchRecentIssues(
   c: JiraClient, args: { projects: string[]; days?: number },
 ): Promise<IssueMeta[]> {
   const days = args.days ?? 14
-  const clauses = ['worklogAuthor = currentUser()', `worklogDate >= -${days}d`]
+  const clauses = ['worklogAuthor = currentUser()', `worklogDate >= -${days}d`, NOT_SUBTASK]
   if (args.projects.length > 0) {
     clauses.push(`project in (${args.projects.map((p) => `"${p}"`).join(',')})`)
   }
@@ -183,7 +190,7 @@ export async function searchRecentIssues(
     path: '/rest/api/3/search/jql',
     body: { jql, fields: [...ISSUE_META_FIELDS], maxResults: 50 },
   })
-  return res.issues.map((i) => toIssueMeta(i.key, i.fields))
+  return res.issues.map((i) => toIssueMeta(i.key, i.fields)).filter((m) => !m.isSubtask)
 }
 
 // Metadata của MỘT issue, đọc thẳng (không qua search nên nhất quán ngay).
@@ -281,7 +288,7 @@ export async function pickIssues(
     sections: { issues: { key: string; summaryText: string }[] }[]
   }>({
     method: 'GET',
-    path: `/rest/api/3/issue/picker?query=${encodeURIComponent(q)}`,
+    path: `/rest/api/3/issue/picker?query=${encodeURIComponent(q)}&showSubTasks=false`,
   }).then(
     (res) => (res.sections ?? []).flatMap((s) =>
       (s.issues ?? []).map((i) => ({ key: i.key, summary: i.summaryText }))),
@@ -291,8 +298,8 @@ export async function pickIssues(
   const upper = q.toUpperCase()
   const clauses = ISSUE_KEY_RE.test(upper)
     // Key cụ thể thì không lọc project: người dùng đã nói rõ muốn ticket nào.
-    ? [`issuekey = ${jqlString(upper)}`]
-    : [`text ~ ${jqlString(q)}`]
+    ? [`issuekey = ${jqlString(upper)}`, NOT_SUBTASK]
+    : [`text ~ ${jqlString(q)}`, NOT_SUBTASK]
   if (!ISSUE_KEY_RE.test(upper) && projects.length > 0) {
     clauses.push(`project in (${projects.map((p) => jqlString(p)).join(',')})`)
   }
