@@ -142,6 +142,7 @@ export async function searchIssuesWithWorklogs(
 // không phải lúc nào cũng nằm trong subTaskIssueTypes(). Ceremony sub-task vẫn
 // ghi được qua nút sprint event, đường đó không đi qua các hàm này.
 const NOT_SUBTASK = 'issuetype not in subTaskIssueTypes()'
+const NOT_DONE = 'statusCategory != Done'
 
 // Danh sách issue của chính người dùng trong sprint hiện tại, dùng làm lựa
 // chọn mặc định ở side panel (spec §7) thay vì bắt gõ ≥2 ký tự.
@@ -173,11 +174,18 @@ export async function searchMyIssues(
 //
 // Vẫn lọc theo `projects` giống searchMyIssues: đó là phạm vi của cả extension,
 // một danh sách gợi ý rộng hơn phạm vi ấy sẽ tự mâu thuẫn với dashboard.
+//
+// Bỏ ticket đã xong (Done, Closed… — mọi status thuộc category Done): đã log
+// giờ tuần trước không có nghĩa là còn log tiếp, và ticket đóng rồi chỉ làm
+// loãng danh sách. Lọc theo statusCategory chứ không theo tên status vì mỗi
+// workflow đặt tên khác nhau. Lọc thêm ở client cho chắc như với sub-task.
 export async function searchRecentIssues(
   c: JiraClient, args: { projects: string[]; days?: number },
 ): Promise<IssueMeta[]> {
   const days = args.days ?? 14
-  const clauses = ['worklogAuthor = currentUser()', `worklogDate >= -${days}d`, NOT_SUBTASK]
+  const clauses = [
+    'worklogAuthor = currentUser()', `worklogDate >= -${days}d`, NOT_SUBTASK, NOT_DONE,
+  ]
   if (args.projects.length > 0) {
     clauses.push(`project in (${args.projects.map((p) => `"${p}"`).join(',')})`)
   }
@@ -190,7 +198,9 @@ export async function searchRecentIssues(
     path: '/rest/api/3/search/jql',
     body: { jql, fields: [...ISSUE_META_FIELDS], maxResults: 50 },
   })
-  return res.issues.map((i) => toIssueMeta(i.key, i.fields)).filter((m) => !m.isSubtask)
+  return res.issues
+    .map((i) => toIssueMeta(i.key, i.fields))
+    .filter((m) => !m.isSubtask && m.statusCategory !== 'done')
 }
 
 // Metadata của MỘT issue, đọc thẳng (không qua search nên nhất quán ngay).

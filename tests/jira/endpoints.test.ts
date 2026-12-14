@@ -163,7 +163,24 @@ describe('searchRecentIssues', () => {
     expect(jql).not.toContain('openSprints')
     expect(jql).not.toContain('assignee')
     expect(jql).toContain('issuetype not in subTaskIssueTypes()')
+    expect(jql).toContain('statusCategory != Done')
     expect(out).toEqual([flatMeta('CAG-9', 'S9')])
+  })
+
+  it('bỏ ticket đã Done/Closed kể cả khi JQL vẫn trả về', async () => {
+    const st = (name: string, key: string) => ({ name, statusCategory: { key } })
+    const { client } = fakeClient({
+      'POST /rest/api/3/search/jql': {
+        issues: [
+          { key: 'CAG-1', fields: { summary: 'Open', status: st('In Progress', 'indeterminate') } },
+          { key: 'CAG-2', fields: { summary: 'Done', status: st('Done', 'done') } },
+          { key: 'CAG-3', fields: { summary: 'Closed', status: st('Closed', 'done') } },
+          { key: 'CAG-4', fields: { summary: 'New', status: st('Open', 'new') } },
+        ],
+      },
+    })
+    const out = await searchRecentIssues(client, { projects: [] })
+    expect(out.map((i) => i.key)).toEqual(['CAG-1', 'CAG-4'])
   })
 
   it('bỏ sub-task kể cả khi JQL vẫn trả về (team-managed project)', async () => {
