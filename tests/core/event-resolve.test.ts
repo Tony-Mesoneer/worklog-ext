@@ -1,9 +1,9 @@
 // tests/core/event-resolve.test.ts
 import { describe, it, expect } from 'vitest'
 import {
-  resolveSprintEvents, normalizeSummary, ceremonyCacheKey, ceremonyKeysToDrop,
+  resolveSprintEvents, normalizeSummary, ceremonyCacheKey, ceremonyKeysToDrop, eventAliasFor,
   excludeSprintEventIssues, isSprintEventIssue,
-  CEREMONY_KEY_PREFIX, type CeremonyCandidate,
+  CEREMONY_KEY_PREFIX, type CeremonyCandidate, type ResolvedSprintEvent,
 } from '@/core/event-resolve'
 import type { SprintEvent } from '@/core/config-schema'
 
@@ -360,5 +360,45 @@ describe('excludeSprintEventIssues', () => {
     expect(isSprintEventIssue(
       { key: 'cag-100', summary: 'X' }, [ev({ issueKey: ' CAG-100 ' })],
     )).toBe(true)
+  })
+})
+
+describe('eventAliasFor — tên event trên timeline', () => {
+  const resolved = (name: string, issueKey: string | null, comment = ''): ResolvedSprintEvent => ({
+    name, issueKey, comment, defaultMinutes: 15, reason: null, source: 'summary',
+  })
+  // Mọi ceremony cùng log vào task "S43 - Sprint Activities".
+  const SHARED = [
+    resolved('Daily', 'CAG-3739', 'Daily scrum'),
+    resolved('Retro', 'CAG-3739'),
+    resolved('Refinement', 'CAG-3739', 'Backlog refinement'),
+  ]
+
+  it('issue không thuộc event nào → null (giữ issue key)', () => {
+    expect(eventAliasFor({ issueKey: 'CAG-1', comment: 'Daily scrum' }, SHARED)).toBeNull()
+  })
+
+  it('chỉ một event dùng issue đó → tên event, bất kể comment', () => {
+    const events = [resolved('Daily', 'CAG-3065')]
+    expect(eventAliasFor({ issueKey: 'cag-3065', comment: 'sửa lại' }, events)).toBe('Daily')
+  })
+
+  it('nhiều event chung issue → phân biệt bằng comment của event', () => {
+    expect(eventAliasFor({ issueKey: 'CAG-3739', comment: '  daily  SCRUM ' }, SHARED)).toBe('Daily')
+    expect(eventAliasFor({ issueKey: 'CAG-3739', comment: 'Backlog refinement' }, SHARED)).toBe('Refinement')
+  })
+
+  it('event không có comment → khớp theo tên event (nút điền tên vào comment)', () => {
+    expect(eventAliasFor({ issueKey: 'CAG-3739', comment: 'Retro' }, SHARED)).toBe('Retro')
+  })
+
+  it('comment không khớp event nào, hoặc trống → null, không đoán', () => {
+    expect(eventAliasFor({ issueKey: 'CAG-3739', comment: 'họp khách hàng' }, SHARED)).toBeNull()
+    expect(eventAliasFor({ issueKey: 'CAG-3739', comment: '' }, SHARED)).toBeNull()
+  })
+
+  it('event chưa tra được issue (issueKey null) không được tính', () => {
+    const events = [resolved('Daily', 'CAG-3739'), resolved('Retro', null)]
+    expect(eventAliasFor({ issueKey: 'CAG-3739', comment: 'x' }, events)).toBe('Daily')
   })
 })

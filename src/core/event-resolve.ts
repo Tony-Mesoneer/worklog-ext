@@ -192,6 +192,38 @@ export function resolveSprintEvents(
   })
 }
 
+// --- alias trên timeline ----------------------------------------------------
+
+// Tên event (alias: "Daily", "Retro"…) cho một worklog, hoặc null khi không
+// chắc. Cần vì nhiều event có thể cùng trỏ vào MỘT issue — task "S43 - Sprint
+// Activities" — và khi đó timeline hiện cùng một issue key cho mọi khối, không
+// phân biệt nổi Daily với Retro.
+//
+// Chỉ một event dùng issue đó → tên của nó. Nhiều event chung issue → phân biệt
+// bằng comment của worklog (nút event điền sẵn comment của event, hoặc tên
+// event khi comment để trống). Không khớp, hoặc khớp nhiều hơn một → null, và
+// UI giữ issue key: gắn nhầm "Daily" cho khối Retro tệ hơn không gắn gì.
+export function eventAliasFor(
+  worklog: { issueKey: string; comment: string },
+  events: readonly ResolvedSprintEvent[],
+): string | null {
+  const key = worklog.issueKey.trim().toUpperCase()
+  const sameIssue = events.filter(
+    (e) => e.issueKey !== null && e.issueKey.trim().toUpperCase() === key && e.name.trim() !== '',
+  )
+  if (sameIssue.length === 0) return null
+  if (sameIssue.length === 1) return sameIssue[0]!.name.trim()
+
+  const note = normalizeSummary(worklog.comment)
+  if (note === '') return null
+  const hits = sameIssue.filter((e) => {
+    const c = normalizeSummary(e.comment)
+    return (c !== '' && c === note) || normalizeSummary(e.name) === note
+  })
+  const names = new Set(hits.map((e) => e.name.trim()))
+  return names.size === 1 ? [...names][0]! : null
+}
+
 // --- cache key -------------------------------------------------------------
 
 export const CEREMONY_KEY_PREFIX = 'ceremony:'
