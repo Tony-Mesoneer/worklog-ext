@@ -120,47 +120,51 @@ export const en = {
     events: {
       title: '5. Sprint events',
       hint1:
-        'Each event is a one-click button in the side panel. Pick a sub-task by NAME and '
-        + 'every new sprint points the button at that sprint\'s own sub-task — no more '
-        + 'logging into an old sprint. Enter an issue key only to pin one specific issue.',
+        'Each event is a one-click button in the side panel. Pick an issue by NAME (e.g. the '
+        + '"S43 - Sprint Activities" task, or a sub-task) and every new sprint points the '
+        + 'button at that sprint\'s issue of the same name — a sprint number at the start or '
+        + 'end of the name is ignored. Enter an issue key only to pin one specific issue.',
       hint2:
-        'Each row in the list shows the sub-task name and its parent task, so sub-tasks '
-        + 'with the same name can be told apart. A name used by several sub-tasks in the '
+        'Each row in the list shows the issue name and its parent task (or issue key), so '
+        + 'issues with the same name can be told apart. A name used by several issues in the '
         + 'same sprint is locked: the extension matches on the exact name, so it cannot '
         + 'know which one you mean. To use one of them, enter its issue key.',
-      loadingSubtasks: 'Loading sub-tasks of the open sprint…',
+      loadingSubtasks: 'Loading issues of the open sprint…',
+      refreshSubtasks: 'Refresh list',
+      subtaskCount: (count: number): string =>
+        `${count} issue${count === 1 ? '' : 's'} in the open sprint.`,
       loadError: (reason: string): string =>
-        `Could not load the sprint's sub-task list (${reason}). You can still pick a `
+        `Could not load the sprint's issue list (${reason}). You can still pick a `
         + 'saved name, or enter an issue key manually.',
       noSubtasks:
-        'The open sprint has no sub-tasks (or no project is selected in section 3) — '
+        'The open sprint has no issues (or no project is selected in section 3) — '
         + 'nothing to pick by name yet.',
       colName: 'Name',
-      colSubtask: 'Sub-task in sprint',
+      colSubtask: 'Issue in sprint',
       colIssueKey: 'Issue key (pin)',
       colMinutes: 'Default minutes',
       colComment: 'Default comment',
       noMatch: '— use issue key —',
       dupLabel: (value: string, duplicateCount: number, parentLabel: string | null): string =>
-        `${value} · duplicate name (${duplicateCount} sub-tasks), cannot be selected`
+        `${value} · duplicate name (${duplicateCount} issues), cannot be selected`
         + (parentLabel === null ? '' : ` — ${parentLabel}`),
       savedDuplicate: (name: string): string =>
         `${name} — saved, duplicate name in the sprint`,
       savedMissing: (name: string): string =>
         `${name} — saved, not in the open sprint`,
       ambiguous: (count: number, summary: string): string =>
-        `There are ${count} sub-tasks named “${summary}” in the open sprint — the `
+        `There are ${count} issues named “${summary}” in the open sprint — the `
         + 'extension cannot tell them apart, so the side panel button is disabled. Enter '
         + 'an issue key in the next column to pin exactly one issue.',
       nameAria: (id: string): string => `Name of event ${id}`,
-      subtaskAria: (id: string): string => `Sub-task of ${id}`,
+      subtaskAria: (id: string): string => `Issue of ${id}`,
       issueKeyAria: (id: string): string => `Pinned issue key of ${id}`,
       minutesAria: (id: string): string => `Default minutes of ${id}`,
       commentAria: (id: string): string => `Default comment of ${id}`,
       removeAria: (id: string): string => `Remove event ${id}`,
       newNamePlaceholder: 'Name',
       newNameAria: 'Name of the new event',
-      newSubtaskAria: 'Sub-task of the new event',
+      newSubtaskAria: 'Issue of the new event',
       newIssueKeyPlaceholder: 'Issue key',
       newIssueKeyAria: 'Pinned issue key of the new event',
       newMinutesAria: 'Default minutes of the new event',

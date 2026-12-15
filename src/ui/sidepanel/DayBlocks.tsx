@@ -59,6 +59,11 @@ type Props = {
    * status/summary chỉ xuất hiện khi người dùng mở khối ra.
    */
   meta: IssueMetaMap
+  /**
+   * Tên event (alias) cho worklog, null = hiện issue key. Nhiều sprint event có
+   * thể chung một issue, nên chỉ issue key thì mọi khối ceremony trông y hệt.
+   */
+  aliasOf?: (worklog: Worklog) => string | null
   /** Đang có request chạy — khoá nút xoá để không xoá hai lần một worklog. */
   busy: boolean
   onDelete: (worklog: Worklog) => void
@@ -149,9 +154,11 @@ function buildBlocks(
   return { blocks, tailFrom: Math.min(cursor, dayEnd) }
 }
 
-function BlockRow({ block, meta, worklog, open, busy, detailId, onToggle, onDelete }: {
+function BlockRow({ block, meta, alias, worklog, open, busy, detailId, onToggle, onDelete }: {
   block: Block
   meta: IssueMetaMap
+  /** Tên event thay cho issue key trên khối; issue key chuyển vào tooltip. */
+  alias?: string | null
   /** Bản ghi của khối này — chỉ có với khối `entry`. */
   worklog?: Worklog | undefined
   open?: boolean
@@ -205,8 +212,10 @@ function BlockRow({ block, meta, worklog, open, busy, detailId, onToggle, onDele
     : 'wl-blk wl-blk--sel'
 
   const m = block.kind === 'entry' ? meta[block.issueKey] : undefined
+  const hasAlias = block.kind === 'entry' && alias != null && alias !== ''
   const title = [
     `${formatMinutes(block.start)} · ${dur}`,
+    hasAlias ? block.issueKey : null,
     m && m.summary !== '' ? m.summary : null,
     m && m.statusName !== '' ? m.statusName : null,
     m?.parentKey ? `↳ ${m.parentKey} ${m.parentSummary ?? ''}`.trim() : null,
@@ -216,7 +225,7 @@ function BlockRow({ block, meta, worklog, open, busy, detailId, onToggle, onDele
     <>
       <span className="wl-blk__time" style={{ width: 32 }}>{formatMinutes(block.start)}</span>
       <span className="wl-blk__key" style={{ flex: 1 }}>
-        {block.kind === 'entry' ? block.issueKey : t.sidepanel.willLogHere}
+        {block.kind === 'entry' ? (hasAlias ? alias : block.issueKey) : t.sidepanel.willLogHere}
       </span>
       <span className="wl-blk__dur">{dur}</span>
     </>
@@ -304,7 +313,7 @@ function BlockDetail({ id, worklog, meta }: {
 
 export function DayBlocks({
   worklogs, workdayStartMinutes, dayEndMinutes, breaks, selection, meta,
-  busy, onDelete,
+  aliasOf, busy, onDelete,
 }: Props) {
   const t = useT()
   const [showTail, setShowTail] = useState(false)
@@ -344,6 +353,7 @@ export function DayBlocks({
             <BlockRow
               block={b}
               meta={meta}
+              alias={w && aliasOf ? aliasOf(w) : null}
               worklog={w}
               open={open}
               busy={busy}

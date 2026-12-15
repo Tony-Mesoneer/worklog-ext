@@ -4,7 +4,7 @@ import {
   findStoryPointsFieldId, searchIssuesWithWorklogs, searchMyIssues, searchRecentIssues,
   getIssueWorklogs, getIssueMeta,
   addWorklog, getSprintIssues, getActiveSprint, getActiveSprints,
-  searchSprintSubtasks, filterKeysInSprint, pickIssues,
+  searchSprintEventIssues, filterKeysInSprint, pickIssues,
 } from '@/jira/endpoints'
 import type { JiraClient } from '@/jira/client'
 
@@ -163,7 +163,24 @@ describe('searchRecentIssues', () => {
     expect(jql).not.toContain('openSprints')
     expect(jql).not.toContain('assignee')
     expect(jql).toContain('issuetype not in subTaskIssueTypes()')
+    expect(jql).toContain('statusCategory != Done')
     expect(out).toEqual([flatMeta('CAG-9', 'S9')])
+  })
+
+  it('bỏ ticket đã Done/Closed kể cả khi JQL vẫn trả về', async () => {
+    const st = (name: string, key: string) => ({ name, statusCategory: { key } })
+    const { client } = fakeClient({
+      'POST /rest/api/3/search/jql': {
+        issues: [
+          { key: 'CAG-1', fields: { summary: 'Open', status: st('In Progress', 'indeterminate') } },
+          { key: 'CAG-2', fields: { summary: 'Done', status: st('Done', 'done') } },
+          { key: 'CAG-3', fields: { summary: 'Closed', status: st('Closed', 'done') } },
+          { key: 'CAG-4', fields: { summary: 'New', status: st('Open', 'new') } },
+        ],
+      },
+    })
+    const out = await searchRecentIssues(client, { projects: [] })
+    expect(out.map((i) => i.key)).toEqual(['CAG-1', 'CAG-4'])
   })
 
   it('bỏ sub-task kể cả khi JQL vẫn trả về (team-managed project)', async () => {
@@ -480,7 +497,7 @@ describe('getActiveSprints', () => {
   })
 })
 
-describe('searchSprintSubtasks', () => {
+describe('searchSprintEventIssues', () => {
   const routes = {
     'POST /rest/api/3/search/jql': {
       issues: [
@@ -492,12 +509,11 @@ describe('searchSprintSubtasks', () => {
 
   it('MỘT request cho tất cả tên: các summary được OR trong cùng một JQL', async () => {
     const { client, calls } = fakeClient(routes)
-    await searchSprintSubtasks(client, {
+    await searchSprintEventIssues(client, {
       projects: ['CAG'], summaries: ['Daily Scrum', 'Sprint Retro', 'Sprint Review'],
     })
     expect(calls).toHaveLength(1)
     const jql = (calls[0]!.body as { jql: string }).jql
-    expect(jql).toContain('issuetype = Sub-task')
     expect(jql).toContain('sprint in openSprints()')
     expect(jql).toContain('project in ("CAG")')
     expect(jql).toContain(
@@ -505,11 +521,13 @@ describe('searchSprintSubtasks', () => {
     )
   })
 
-  it('không truyền summaries → lấy toàn bộ sub-task của sprint (dropdown Options)', async () => {
+  it('không truyền summaries → lấy toàn bộ issue của sprint (dropdown Options)', async () => {
     const { client, calls } = fakeClient(routes)
-    const out = await searchSprintSubtasks(client, { projects: ['CAG'] })
+    const out = await searchSprintEventIssues(client, { projects: ['CAG'] })
     const jql = (calls[0]!.body as { jql: string }).jql
     expect(jql).not.toContain('summary ~')
+    // Không lọc loại issue: task "S43 - Sprint Activities" log thẳng được.
+    expect(jql).not.toContain('issuetype')
     expect(out).toEqual([
       flatMeta('CAG-3065', 'Daily Scrum'),
       flatMeta('CAG-3067', 'Sprint Retro'),
@@ -531,7 +549,7 @@ describe('searchSprintSubtasks', () => {
         ],
       },
     })
-    const out = await searchSprintSubtasks(client, { projects: ['CAG'] })
+    const out = await searchSprintEventIssues(client, { projects: ['CAG'] })
     expect((calls[0]!.body as { fields: string[] }).fields).toContain('parent')
     expect(out[0]).toEqual({
       key: 'CAG-3078', summary: 'Security Review',
@@ -543,7 +561,7 @@ describe('searchSprintSubtasks', () => {
 
   it('bỏ summary rỗng thay vì sinh `summary ~ ""`', async () => {
     const { client, calls } = fakeClient(routes)
-    await searchSprintSubtasks(client, { projects: [], summaries: ['', '  ', 'Daily Scrum'] })
+    await searchSprintEventIssues(client, { projects: [], summaries: ['', '  ', 'Daily Scrum'] })
     const jql = (calls[0]!.body as { jql: string }).jql
     expect(jql).toContain('(summary ~ "Daily Scrum")')
     expect(jql).not.toContain('""')
@@ -551,13 +569,29 @@ describe('searchSprintSubtasks', () => {
 
   it('không có project nào → không thêm clause project', async () => {
     const { client, calls } = fakeClient(routes)
-    await searchSprintSubtasks(client, { projects: [], summaries: ['Daily Scrum'] })
+    await searchSprintEventIssues(client, { projects: [], summaries: ['Daily Scrum'] })
     expect((calls[0]!.body as { jql: string }).jql).not.toContain('project in')
+  })
+
+  it('theo hết các trang nextPageToken — không lọc loại issue thì sprint dễ vượt 100', async () => {
+    const bodies: unknown[] = []
+    const client: JiraClient = {
+      call: vi.fn(async (req: { body?: unknown }) => {
+        bodies.push(req.body)
+        if (bodies.length === 1) {
+          return { issues: [{ key: 'CAG-1', fields: { summary: 'A' } }], nextPageToken: 'p2' } as never
+        }
+        return { issues: [{ key: 'CAG-2', fields: { summary: 'B' } }] } as never
+      }) as never,
+    }
+    const out = await searchSprintEventIssues(client, { projects: ['CAG'] })
+    expect(out.map((i) => i.key)).toEqual(['CAG-1', 'CAG-2'])
+    expect((bodies[1] as { nextPageToken?: string }).nextPageToken).toBe('p2')
   })
 
   it('escape dấu ngoặc kép trong tên — không làm vỡ cú pháp JQL', async () => {
     const { client, calls } = fakeClient(routes)
-    await searchSprintSubtasks(client, { projects: [], summaries: ['Daily "Scrum"'] })
+    await searchSprintEventIssues(client, { projects: [], summaries: ['Daily "Scrum"'] })
     expect((calls[0]!.body as { jql: string }).jql)
       .toContain('summary ~ "Daily \\"Scrum\\""')
   })

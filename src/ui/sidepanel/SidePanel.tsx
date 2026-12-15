@@ -8,7 +8,7 @@ import type { Worklog } from '@/core/coverage'
 import { isWeekend } from '@/core/coverage'
 import { dayShortfall, myDailyTargetMinutes } from '@/core/deficit'
 import type { IssueMetaMap } from '@/core/issue-hierarchy'
-import { resolveSprintEvents, type ResolvedSprintEvent } from '@/core/event-resolve'
+import { eventAliasFor, resolveSprintEvents, type ResolvedSprintEvent } from '@/core/event-resolve'
 import {
   findOverlaps, formatMinutes, freeGapMinutes, nextFreeStart, normalizeBreaks, parseHhMm, segmentsEnd,
   splitAroundBreaks, type DayEntry,
@@ -169,7 +169,10 @@ export function SidePanel() {
     setDurationTouched(true)
     setDurationInput(e.defaultMinutes >= 60 && e.defaultMinutes % 60 === 0
       ? `${e.defaultMinutes / 60}h` : `${e.defaultMinutes}m`)
-    setComment(e.comment)
+    // Comment trống thì điền tên event: nhiều event có thể chung MỘT issue
+    // (task "Sprint Activities"), và comment là thứ duy nhất trên worklog cho
+    // timeline — và người đọc worklog trên Jira — biết đó là Daily hay Retro.
+    setComment(e.comment.trim() !== '' ? e.comment : e.name)
   }
 
   // Nhận chuỗi duration HIỆU LỰC (gõ tay hoặc tự điền) từ lúc render, vì giá
@@ -470,6 +473,7 @@ export function SidePanel() {
             breaks={breaks}
             selection={segments}
             meta={issueMeta}
+            aliasOf={(w) => eventAliasFor(w, resolved ?? [])}
             busy={busy}
             onDelete={(w) => void remove(w)}
           />
